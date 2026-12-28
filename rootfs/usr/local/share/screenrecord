@@ -1,0 +1,26 @@
+#!/system/bin/sh
+# Replaces Android's screenrecord on hosts without DMA-BUF heaps: the container
+# records the desktop instead, see adb-bridge.
+
+bits=4000000 seconds=180 size=- format=mp4 output=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --*=*) option=${1%%=*} value=${1#*=}; shift; set -- "$option" "$value" "$@"; continue ;;
+    --bit-rate) bits=$2; shift ;;
+    --time-limit) seconds=$2; shift ;;
+    --size) size=$2; shift ;;
+    --output-format) format=$2; shift ;;
+    --display-id) shift ;;
+    --*) ;;
+    *) output=$1 ;;
+  esac
+  shift
+done
+case $bits in *M) bits=${bits%M}000000 ;; esac
+
+if [ "$format" != h264 ] || [ -z "$output" ]; then
+  echo "screenrecord: only --output-format=h264 with a file or - works here" >&2
+  exit 1
+fi
+[ "$output" = - ] || exec > "$output"
+echo "$bits $seconds $size" | exec nc -U /dev/socket/screenrecord

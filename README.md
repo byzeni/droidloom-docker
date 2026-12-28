@@ -44,7 +44,7 @@ your password. **Apps** in the bottom left lists the installed apps.
 | `ADB_PUBLIC_KEY` | | Your adb key, see [ADB](#adb) |
 | `ADB_CONTROL` | `false` | Let adb tools see and touch apps, see [ADB](#adb) |
 | `RESOLUTION` | `1600x900` | Size of the desktop |
-| `FPS` | `30` | Refresh rate of the desktop |
+| `FPS` | `30` | Refresh rate of the desktop. Apps draw no faster, so a lower one saves CPU |
 
 **Choose `GAPPS` before the first start.** Android keeps the choice it was set up
 with, and changing it means starting over with an empty `data` folder.
@@ -98,6 +98,9 @@ example for UI tests, work with `ADB_CONTROL=true`:
 - adb can create touchscreens through `/dev/uinput`. Other containers do not get
   them, but the host's kernel does, so only give the key to people you trust with
   the host.
+- `screenrecord` works even if the host's kernel has no DMA-BUF heaps, which Android's
+  encoders need. It then records the desktop with 15 pictures per second, as raw
+  H.264 only (`--output-format=h264`). scrcpy still needs a kernel with these heaps.
 - Apps open in full screen. Press F11 in the web viewer to show the task bar.
 
 ## Updating

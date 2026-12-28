@@ -116,7 +116,15 @@ enable_adb_control() {
   modprobe -q uinput || true
   [[ -e /sys/class/misc/uinput ]] || die "ADB_CONTROL needs a host kernel with uinput"
   grep -q ADB_CONTROL "$init" || cat /usr/local/share/adb-control.rc >> "$init"
-  systemctl --quiet enable touch-bridge.service
+  systemctl --quiet enable adb-bridge.service
+
+  # Android's own recorder needs DMA-BUF heaps.
+  [[ ! -e /dev/dma_heap/system ]] || return 0
+  local template=/usr/share/droidloom/cell-template.json
+  jq '.android_file_overrides |= (map(select(.target != "/system/bin/screenrecord"))
+    + [{source: "/usr/local/share/screenrecord", target: "/system/bin/screenrecord"}])' \
+    "$template" > "$template.new"
+  mv "$template.new" "$template"
 }
 
 prepare_droidloom() {
@@ -149,9 +157,9 @@ configure_desktop() {
 
 check_settings
 check_host
+[[ $ADB_CONTROL == false ]] || enable_adb_control
 prepare_droidloom
 trust_adb_keys
-[[ $ADB_CONTROL == false ]] || enable_adb_control
 configure_desktop
 log "Starting Android. Open the web viewer on port 6080 and sign in as droid."
 unset WEB_PASSWORD
