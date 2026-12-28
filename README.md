@@ -91,8 +91,8 @@ adb connect localhost:5555
 docker compose pull && docker compose up -d
 ```
 
-Your apps and data are kept. `latest` is the newest tested release and `edge` is
-the current state of `main`.
+Your apps and data are kept. `latest` is the newest tested release. `edge` follows
+new Droidloom versions automatically, but nobody has tested those images yet.
 
 ## Troubleshooting
 
@@ -117,9 +117,9 @@ checksums.
 Android's images use EROFS. If the host's kernel does not support it, as on Unraid,
 they are converted to ext4.
 
-A daily workflow checks for new Droidloom releases and opens a pull request that
-updates [`droidloom.env`](droidloom.env). CI cannot boot Android, so releases are
-tested on real hardware before they are tagged.
+A daily workflow checks for new Droidloom releases, updates
+[`droidloom.env`](droidloom.env) and publishes a new `edge` image. CI cannot boot
+Android, so `latest` only moves once a version has been tested on real hardware.
 
 ## License
 

@@ -24,7 +24,7 @@ check_host() {
   compgen -G '/dev/dri/renderD*' > /dev/null || die "no GPU found in /dev/dri"
 
   local module
-  for module in binder_linux erofs ext4 veth nft_ct nft_nat nft_masq nft_chain_nat; do
+  for module in binder_linux af_key erofs ext4 veth nft_ct nft_nat nft_masq nft_chain_nat; do
     modprobe -q "$module" || true # may be built in; what matters is checked below
   done
   supports binder || die "the host kernel has no binderfs support"

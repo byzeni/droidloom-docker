@@ -8,35 +8,22 @@ on:
 permissions:
   actions: write
   contents: write
-  pull-requests: write
 
 jobs:
   update:
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
-      BRANCH: update-droidloom
     steps:
       - uses: actions/checkout@v7
       - run: scripts/update.sh
-      - name: Open or refresh the pull request
+      - name: Commit and build the new version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git diff --quiet && exit 0
           version=$(sed -n 's/^RUNTIME_DEB=droidloom-runtime_\(.*\)_amd64.deb$/\1/p' droidloom.env)
-          git fetch origin "$BRANCH" && git diff --quiet FETCH_HEAD -- droidloom.env && exit 0
-
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -C "$BRANCH"
           git commit -am "Update Droidloom to $version"
-          git push --force origin "$BRANCH"
-
-          title="Update Droidloom to $version"
-          if [ "$(gh pr list --head "$BRANCH" --json number --jq length)" = 0 ]; then
-            gh pr create --head "$BRANCH" --title "$title" \
-              --body "Test this on real hardware before releasing: CI builds the image but cannot boot Android."
-          else
-            gh pr edit "$BRANCH" --title "$title"
-          fi
-          # Pull requests opened by a workflow do not trigger other workflows.
-          gh workflow run build.yml --ref "$BRANCH"
+          git push
+          # Pushes made by a workflow do not trigger other workflows.
+          gh workflow run build.yml --ref "$GITHUB_REF_NAME"
