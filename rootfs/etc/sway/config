@@ -1,4 +1,5 @@
-include /etc/sway/output.conf
+include /etc/sway/settings.conf
+bindsym F11 fullscreen toggle
 
 # Every app fills the screen; waybar switches between them. Tabs cannot be hidden,
 # so they are shrunk to a line.

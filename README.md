@@ -41,6 +41,7 @@ your password. **Apps** in the bottom left lists the installed apps.
 |---|---|---|
 | `WEB_PASSWORD` | required | Password for the web viewer |
 | `GAPPS` | `false` | Install Google Play and Play services |
+| `ADB_CONTROL` | `false` | Let adb tools see and touch apps, see [ADB](#adb) |
 | `RESOLUTION` | `1600x900` | Size of the desktop |
 | `FPS` | `30` | Refresh rate of the desktop |
 
@@ -84,6 +85,18 @@ export ADB_VENDOR_KEYS=/path/to/adbkey
 adb kill-server
 adb connect localhost:5555
 ```
+
+To use your own key instead, replace `adbkey` in that folder, delete `adbkey.pub` and
+restart the container.
+
+Droidloom shows apps without drawing them in Android, so `screencap` returns a black
+picture, and it does not let Android have input devices. Tools that need either, for
+example for UI tests, work with `ADB_CONTROL=true`:
+
+- Android draws the apps itself, which costs some performance.
+- adb can create touchscreens through `/dev/uinput`. The host's kernel sees these
+  devices too, so only give the key to people you trust with the host.
+- Apps open in full screen. Press F11 in the web viewer to show the task bar.
 
 ## Updating
 

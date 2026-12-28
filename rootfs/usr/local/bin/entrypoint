@@ -2,7 +2,7 @@
 # Prepare the host and the Android images, then hand over to systemd.
 set -euo pipefail
 
-: "${GAPPS:=false}" "${RESOLUTION:=1600x900}" "${FPS:=30}"
+: "${GAPPS:=false}" "${ADB_CONTROL:=false}" "${RESOLUTION:=1600x900}" "${FPS:=30}"
 # shellcheck source=droidloom.env
 . /etc/droidloom.env
 
@@ -13,6 +13,7 @@ check_settings() {
   [[ -n ${WEB_PASSWORD:-} ]] || die "set WEB_PASSWORD to protect the web viewer"
   [[ $WEB_PASSWORD != *[\'[:space:]]* ]] || die "WEB_PASSWORD must not contain spaces or single quotes"
   [[ $GAPPS =~ ^(true|false)$ ]] || die "GAPPS must be true or false"
+  [[ $ADB_CONTROL =~ ^(true|false)$ ]] || die "ADB_CONTROL must be true or false"
   [[ $RESOLUTION =~ ^[0-9]+x[0-9]+$ ]] || die "RESOLUTION must look like 1600x900"
   [[ $FPS =~ ^[0-9]+$ ]] || die "FPS must be a number"
 }
@@ -96,6 +97,13 @@ settle_gapps() {
   GAPPS=$active
 }
 
+enable_adb_control() {
+  local init=/usr/lib/droidloom/runtime/ime/droidloom-framework.rc
+  modprobe -q uinput || true
+  [[ -e /sys/class/misc/uinput ]] || die "ADB_CONTROL needs a host kernel with uinput"
+  grep -q ADB_CONTROL "$init" || cat /usr/local/share/adb-control.rc >> "$init"
+}
+
 prepare_droidloom() {
   mkdir -p /data/{android,config,home} /var/lib/droidloom /etc/droidloom
   chown droid:droid /data/home
@@ -115,7 +123,11 @@ prepare_droidloom() {
 }
 
 configure_desktop() {
-  echo "output HEADLESS-1 mode ${RESOLUTION}@${FPS}Hz" > /etc/sway/output.conf
+  {
+    echo "output HEADLESS-1 mode ${RESOLUTION}@${FPS}Hz"
+    # Screenshots and touches use the whole screen, so apps have to fill it.
+    [[ $ADB_CONTROL == false ]] || echo 'for_window [app_id=".*"] fullscreen enable'
+  } > /etc/sway/settings.conf
   install -m 600 -o droid /dev/null /etc/novnc.env
   echo "WEB_PASSWORD='$WEB_PASSWORD'" > /etc/novnc.env
 }
@@ -123,6 +135,7 @@ configure_desktop() {
 check_settings
 check_host
 prepare_droidloom
+[[ $ADB_CONTROL == false ]] || enable_adb_control
 configure_desktop
 log "Starting Android. Open the web viewer on port 6080 and sign in as droid."
 unset WEB_PASSWORD

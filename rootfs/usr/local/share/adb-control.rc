@@ -1,0 +1,14 @@
+
+# ADB_CONTROL: let adb see and touch apps like on a phone.
+on early-init
+    # Droidloom hands app frames to the desktop past Android, which leaves
+    # screenshots black. This draws them in Android again.
+    setprop persist.vendor.droidloom.direct_layers false
+    # Droidloom seals this directory. ueventd fills the new one with the
+    # touchscreens that tools create through uinput.
+    mount tmpfs tmpfs /dev/input nosuid noexec mode=0755
+
+on post-fs-data
+    exec - root root -- /system/bin/toybox mknod /dev/uinput c 10 223
+    chown uhid uhid /dev/uinput
+    chmod 0660 /dev/uinput
