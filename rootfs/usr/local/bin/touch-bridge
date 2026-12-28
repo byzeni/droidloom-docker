@@ -1,0 +1,137 @@
+#!/usr/bin/python3 -I
+"""Give Android the touchscreens that its own processes create through uinput.
+
+The kernel announces every new input device to all containers. Droidloom therefore
+keeps Android's /dev/input sealed from ueventd. This opens it for this service alone,
+which adds a device only if a process in this container created it. Otherwise a touch
+in one Android would also reach the others on the same host.
+"""
+
+import ctypes
+import fcntl
+import os
+import re
+import select
+import socket
+import time
+
+ROOT, INPUT, UHID = 0, 1004, 3011  # Android's user and group IDs
+UINPUT = os.makedev(10, 223)
+UI_GET_SYSNAME = 0x8040552C  # for a name of up to 64 bytes
+MS_NOSUID, MS_NOEXEC, MS_REMOUNT = 2, 8, 32
+SYS_PIDFD_GETFD = 438
+NETLINK_KOBJECT_UEVENT = 15
+libc = ctypes.CDLL(None, use_errno=True)
+
+
+def processes():
+    return [int(name) for name in os.listdir("/proc") if name.isdigit()]
+
+
+def find_android():
+    """The process ID of Android's system server, which reads the input devices."""
+    for pid in processes():
+        try:
+            with open(f"/proc/{pid}/comm") as comm:
+                if comm.read() == "system_server\n":
+                    return pid
+        except OSError:
+            pass  # it ended meanwhile
+    return None
+
+
+def unseal(android):
+    """Make /dev/input writable in the mount namespace of Android's processes.
+
+    ueventd has a namespace of its own, where the directory stays read-only.
+    """
+    child = os.fork()
+    if child == 0:
+        try:
+            os.setns(android, os.CLONE_NEWNS)
+            flags = MS_REMOUNT | MS_NOSUID | MS_NOEXEC
+            failed = libc.mount(None, b"/dev/input", None, flags, b"size=64k,nr_inodes=64")
+            os._exit(ctypes.get_errno() if failed else 0)
+        finally:
+            os._exit(1)
+    error = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
+    if error:
+        raise OSError(error, "cannot open Android's /dev/input")
+
+
+def open_devices(pid, android):
+    """Create /dev/uinput, and let this service add devices to /dev/input."""
+    unseal(android)
+    dev = f"/proc/{pid}/root/dev"
+    # New nodes get this group at once: Android opens them the moment they appear.
+    os.chown(f"{dev}/input", ROOT, INPUT)
+    os.chmod(f"{dev}/input", 0o2755)
+    if not os.path.exists(f"{dev}/uinput"):
+        os.mknod(f"{dev}/uinput", 0o020660, UINPUT)
+        os.chown(f"{dev}/uinput", UHID, UHID)
+
+
+def created_devices():
+    """The names, like input5, of the devices this container's processes created."""
+    names = set()
+    for pid in processes():
+        try:
+            fds = [int(fd) for fd in os.listdir(f"/proc/{pid}/fd")]
+            fds = [fd for fd in fds if os.stat(f"/proc/{pid}/fd/{fd}").st_rdev == UINPUT]
+            if not fds:
+                continue
+            process = os.pidfd_open(pid)
+        except OSError:
+            continue
+        for fd in fds:
+            copy = libc.syscall(SYS_PIDFD_GETFD, process, fd, 0)
+            if copy < 0:
+                continue
+            try:
+                name = fcntl.ioctl(copy, UI_GET_SYSNAME, bytes(64))
+                names.add(name.split(b"\0")[0].decode())
+            except OSError:
+                pass  # it has not created its device yet
+            finally:
+                os.close(copy)
+        os.close(process)
+    return names
+
+
+def handle(event, pid):
+    """Follow a kernel event about an input device."""
+    fields = dict(f.split("=", 1) for f in event.decode(errors="replace").split("\0") if "=" in f)
+    path = re.fullmatch(r"/devices/virtual/input/(input\d+)/(event\d+)", fields.get("DEVPATH", ""))
+    if not path:
+        return
+    device, name = path.groups()
+    node = f"/proc/{pid}/root/dev/input/{name}"
+    if fields["ACTION"] == "remove" and os.path.exists(node):
+        os.unlink(node)
+    elif fields["ACTION"] == "add" and device in created_devices():
+        number = os.makedev(int(fields["MAJOR"]), int(fields["MINOR"]))
+        os.mknod(node, 0o020660, number)
+        print(f"added {name}", flush=True)
+
+
+def main():
+    os.umask(0)
+    events = socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, NETLINK_KOBJECT_UEVENT)
+    events.bind((0, 1))
+    while True:
+        pid = find_android()
+        if pid is None:
+            time.sleep(1)
+            continue
+        android = os.pidfd_open(pid)
+        open_devices(pid, android)
+        print("Android is ready for touchscreens", flush=True)
+        while True:
+            ready, _, _ = select.select([events, android], [], [])
+            if android in ready:
+                break  # Android restarted
+            handle(events.recv(65536), pid)
+        os.close(android)
+
+
+main()

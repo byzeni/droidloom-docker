@@ -2,7 +2,7 @@
 # Prepare the host and the Android images, then hand over to systemd.
 set -euo pipefail
 
-: "${GAPPS:=false}" "${ADB_CONTROL:=false}" "${RESOLUTION:=1600x900}" "${FPS:=30}"
+: "${GAPPS:=false}" "${ADB_CONTROL:=false}" "${ADB_PUBLIC_KEY:=}" "${RESOLUTION:=1600x900}" "${FPS:=30}"
 # shellcheck source=droidloom.env
 . /etc/droidloom.env
 
@@ -14,6 +14,8 @@ check_settings() {
   [[ $WEB_PASSWORD != *[\'[:space:]]* ]] || die "WEB_PASSWORD must not contain spaces or single quotes"
   [[ $GAPPS =~ ^(true|false)$ ]] || die "GAPPS must be true or false"
   [[ $ADB_CONTROL =~ ^(true|false)$ ]] || die "ADB_CONTROL must be true or false"
+  ! grep -qvE '^(QAAAA[A-Za-z0-9+/=]+( .*)?)?$' <<< "$ADB_PUBLIC_KEY" \
+    || die "ADB_PUBLIC_KEY must be the content of an adbkey.pub file"
   [[ $RESOLUTION =~ ^[0-9]+x[0-9]+$ ]] || die "RESOLUTION must look like 1600x900"
   [[ $FPS =~ ^[0-9]+$ ]] || die "FPS must be a number"
 }
@@ -97,11 +99,24 @@ settle_gapps() {
   GAPPS=$active
 }
 
+# Android trusts these keys in addition to the one Droidloom creates.
+trust_adb_keys() {
+  local data=/data/android/users/1000/data/data
+  local keys=$data/misc/adb/adb_keys
+  rm -f "$keys"
+  [[ -n $ADB_PUBLIC_KEY ]] || return 0
+  mkdir -p "${keys%/*}"
+  echo "$ADB_PUBLIC_KEY" > "$keys"
+  chown 1000:2000 "$keys" # Android's system and shell
+  chmod 640 "$keys"
+}
+
 enable_adb_control() {
   local init=/usr/lib/droidloom/runtime/ime/droidloom-framework.rc
   modprobe -q uinput || true
   [[ -e /sys/class/misc/uinput ]] || die "ADB_CONTROL needs a host kernel with uinput"
   grep -q ADB_CONTROL "$init" || cat /usr/local/share/adb-control.rc >> "$init"
+  systemctl --quiet enable touch-bridge.service
 }
 
 prepare_droidloom() {
@@ -135,6 +150,7 @@ configure_desktop() {
 check_settings
 check_host
 prepare_droidloom
+trust_adb_keys
 [[ $ADB_CONTROL == false ]] || enable_adb_control
 configure_desktop
 log "Starting Android. Open the web viewer on port 6080 and sign in as droid."

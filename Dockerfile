@@ -13,7 +13,7 @@ RUN apt-get update \
       adb ca-certificates curl dbus-user-session e2fsprogs erofs-utils fonts-dejavu-core fuzzel \
       iproute2 iptables jq kmod libdrm2 libegl1 libgbm1 libgl1-mesa-dri libgles2 libpam-systemd \
       libpipewire-0.3-0t64 libvulkan1 libwayland-client0 libxkbcommon0 mesa-vulkan-drivers \
-      nftables novnc pipewire pkexec polkitd sway systemd systemd-sysv tar uidmap waybar \
+      nftables novnc pipewire pkexec polkitd python3 sway systemd systemd-sysv tar uidmap waybar \
       wayvnc websockify wireplumber zstd \
  && rm -rf /var/lib/apt/lists/*
 

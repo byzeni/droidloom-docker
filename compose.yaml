@@ -9,6 +9,7 @@ services:
     environment:
       WEB_PASSWORD: ${WEB_PASSWORD:?choose a password for the web viewer}
       GAPPS: ${GAPPS:-false} # Google Play; choose before the first start
+      ADB_PUBLIC_KEY: ${ADB_PUBLIC_KEY:-} # content of your ~/.android/adbkey.pub
       ADB_CONTROL: ${ADB_CONTROL:-false} # screenshots and touch input for adb tools
       RESOLUTION: ${RESOLUTION:-1600x900}
       FPS: ${FPS:-30}

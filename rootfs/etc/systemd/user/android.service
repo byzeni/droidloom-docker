@@ -9,6 +9,8 @@ Type=oneshot
 RemainAfterExit=yes
 Environment=WAYLAND_DISPLAY=wayland-1 XDG_SESSION_TYPE=wayland
 ExecStart=/usr/bin/droidloomctl start
+# Android would forget keys from ADB_PUBLIC_KEY after a week without a connection.
+ExecStartPost=-/usr/bin/timeout 60 adb -s 10.177.0.2:5555 wait-for-device shell settings put global adb_allowed_connection_time 0
 TimeoutStartSec=10min
 
 [Install]
