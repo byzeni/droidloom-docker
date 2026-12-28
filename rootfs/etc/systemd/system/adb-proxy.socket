@@ -1,0 +1,8 @@
+[Unit]
+Description=ADB port
+
+[Socket]
+ListenStream=5555
+
+[Install]
+WantedBy=sockets.target

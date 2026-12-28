@@ -1,0 +1,13 @@
+[Unit]
+Description=VNC server
+Requires=sway.service
+After=sway.service
+
+[Service]
+Environment=WAYLAND_DISPLAY=wayland-1
+ExecStart=/usr/local/bin/wayvnc 127.0.0.1 5900
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=default.target

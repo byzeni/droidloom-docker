@@ -1,0 +1,19 @@
+services:
+  droidloom:
+    image: ghcr.io/byzeni/droidloom-docker:latest
+    container_name: droidloom
+    privileged: true
+    restart: unless-stopped
+    stop_grace_period: 1m
+    mem_limit: 4g
+    environment:
+      WEB_PASSWORD: ${WEB_PASSWORD:?choose a password for the web viewer}
+      GAPPS: ${GAPPS:-false} # Google Play; choose before the first start
+      RESOLUTION: ${RESOLUTION:-1600x900}
+      FPS: ${FPS:-30}
+    ports:
+      - 127.0.0.1:6080:6080 # web viewer
+      - 127.0.0.1:5555:5555 # adb
+    volumes:
+      - ./data:/data
+      - /lib/modules:/lib/modules:ro

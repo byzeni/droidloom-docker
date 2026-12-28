@@ -1,0 +1,11 @@
+[Unit]
+Description=Web viewer
+
+[Service]
+EnvironmentFile=/etc/novnc.env
+ExecStart=/usr/bin/websockify --web /usr/share/novnc --web-auth --auth-plugin BasicHTTPAuth --auth-source droid:${WEB_PASSWORD} 6080 127.0.0.1:5900
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=default.target

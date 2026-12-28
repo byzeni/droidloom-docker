@@ -1,0 +1,5 @@
+* { font: 14px "DejaVu Sans"; color: #eee; }
+window { background: #222; }
+#custom-apps, #taskbar button { padding: 0 14px; border: none; border-radius: 0; }
+#custom-apps { background: #3d6bd6; }
+#taskbar button.active { background: #444; }

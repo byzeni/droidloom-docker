@@ -1,0 +1,5 @@
+[Unit]
+Description=Forward ADB to Android
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 10.177.0.2:5555

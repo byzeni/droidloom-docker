@@ -1,0 +1,10 @@
+include /etc/sway/output.conf
+
+# Every app fills the screen; waybar switches between them. Tabs cannot be hidden,
+# so they are shrunk to a line.
+workspace_layout tabbed
+default_border none
+font monospace 0.001
+titlebar_padding 1
+titlebar_border_thickness 0
+client.focused #222222 #222222 #222222

@@ -1,0 +1,16 @@
+{
+  "position": "bottom",
+  "height": 32,
+  "modules-left": ["custom/apps", "wlr/taskbar"],
+  "custom/apps": {
+    "format": "Apps",
+    "tooltip": false,
+    "on-click": "pkill fuzzel || fuzzel"
+  },
+  "wlr/taskbar": {
+    "format": "{title:.24}",
+    "tooltip-format": "Left click: switch, right click: close",
+    "on-click": "activate",
+    "on-click-right": "close"
+  }
+}

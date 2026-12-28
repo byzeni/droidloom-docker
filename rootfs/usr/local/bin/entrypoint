@@ -1,0 +1,129 @@
+#!/bin/bash
+# Prepare the host and the Android images, then hand over to systemd.
+set -euo pipefail
+
+: "${GAPPS:=false}" "${RESOLUTION:=1600x900}" "${FPS:=30}"
+# shellcheck source=droidloom.env
+. /etc/droidloom.env
+
+log() { echo "[droidloom] $*"; }
+die() { log "ERROR: $*" >&2; exit 1; }
+
+check_settings() {
+  [[ -n ${WEB_PASSWORD:-} ]] || die "set WEB_PASSWORD to protect the web viewer"
+  [[ $WEB_PASSWORD != *[\'[:space:]]* ]] || die "WEB_PASSWORD must not contain spaces or single quotes"
+  [[ $GAPPS =~ ^(true|false)$ ]] || die "GAPPS must be true or false"
+  [[ $RESOLUTION =~ ^[0-9]+x[0-9]+$ ]] || die "RESOLUTION must look like 1600x900"
+  [[ $FPS =~ ^[0-9]+$ ]] || die "FPS must be a number"
+}
+
+supports() { grep -qw "$1" /proc/filesystems; }
+
+check_host() {
+  [[ -w /sys/fs/cgroup ]] || die "the container must run with privileged: true"
+  compgen -G '/dev/dri/renderD*' > /dev/null || die "no GPU found in /dev/dri"
+
+  local module
+  for module in binder_linux erofs ext4 veth nft_ct nft_nat nft_masq nft_chain_nat; do
+    modprobe -q "$module" || true # may be built in; what matters is checked below
+  done
+  supports binder || die "the host kernel has no binderfs support"
+  supports erofs || supports ext4 || die "the host kernel supports neither EROFS nor ext4"
+}
+
+# Rebuild an EROFS image as ext4, keeping owners, modes and extended attributes.
+convert_image() {
+  local image=$1 tree=$1.tree size files
+  log "Converting $(basename "$image") to ext4"
+  fsck.erofs --preserve --xattrs --extract="$tree" "$image" > /dev/null
+  size=$(du --summarize --apparent-size --block-size=1K "$tree" | cut -f1)
+  files=$(find "$tree" | wc -l)
+  rm "$image"
+  mke2fs -q -t ext4 -O ^has_journal -b 4096 -m 0 -N $((files + 500)) -d "$tree" \
+    "$image" $((size * 108 / 100 + files * 4 + 20000))K
+  e2fsck -fn "$image" > /dev/null 2>&1 || die "$(basename "$image") is damaged after converting"
+  rm -rf "$tree"
+}
+
+# install_images NAME DEB SHA256 PATH: keep PATH from a package in /data/NAME.
+install_images() {
+  local name=$1 deb=$2 sha256=$3 path=$4 new=/data/$1.new image
+  [[ $(cat "/data/$name/.package" 2> /dev/null) == "$deb" ]] && return
+
+  log "Downloading $deb"
+  rm -rf "$new" "$new.deb"
+  fetch-deb "$deb" "$sha256" "$new.deb"
+  mv "$new.deb/$path" "$new"
+  rm -rf "$new.deb"
+  if ! supports erofs; then
+    for image in "$new"/images/*.img; do convert_image "$image"; done
+  fi
+  echo "$deb" > "$new/.package"
+  rm -rf "/data/${name:?}"
+  mv "$new" "/data/$name"
+}
+
+digests() {
+  local image
+  for image in "$@"; do
+    jq -n --arg role "$(basename "$image" .img)" --argjson size "$(stat -c %s "$image")" \
+      --arg sha256 "$(sha256sum "$image" | cut -d' ' -f1)" '{($role): {$size, $sha256}}'
+  done | jq -s add
+}
+
+# Droidloom checks the add-on against digests of the images it was built for.
+# Converted images have new ones.
+update_gapps_manifest() {
+  supports erofs && return
+  local manifest=/data/gapps/manifest.json built_for
+  built_for="$BASE_DEB $GAPPS_DEB"
+  [[ $(cat /data/gapps/.manifest 2> /dev/null) == "$built_for" ]] && return
+  jq --argjson base "$(digests /data/base/images/*.img)" \
+    --argjson images "$(digests /data/gapps/images/*.img)" \
+    '.base_images = $base | .images = $images' "$manifest" > "$manifest.new"
+  mv "$manifest.new" "$manifest"
+  echo "$built_for" > /data/gapps/.manifest
+}
+
+# Android keeps the choice it first started with.
+settle_gapps() {
+  local active=false
+  [[ -e /data/android/users/1000/data/data/system ]] || return 0
+  jq -e .gapps_dir /data/config/cell.json > /dev/null && active=true
+  [[ $GAPPS == "$active" ]] && return
+  log "WARNING: ignoring GAPPS=$GAPPS, because this Android was set up with GAPPS=$active."
+  log "WARNING: to change it, start over with an empty /data volume."
+  GAPPS=$active
+}
+
+prepare_droidloom() {
+  mkdir -p /data/{android,config,home} /var/lib/droidloom /etc/droidloom
+  chown droid:droid /data/home
+  mount --bind /data/android /var/lib/droidloom
+  mount --bind /data/config /etc/droidloom
+
+  settle_gapps
+  install_images base "$BASE_DEB" "$BASE_SHA256" usr/lib/droidloom/images
+  if [[ $GAPPS == true ]]; then
+    install_images gapps "$GAPPS_DEB" "$GAPPS_SHA256" usr/lib/droidloom/addons/gapps
+    update_gapps_manifest
+    mkdir -p /usr/lib/droidloom/addons/gapps
+    mount --bind /data/gapps /usr/lib/droidloom/addons/gapps
+  fi
+  /usr/lib/droidloom/droidloom-package-helper setup --uid 1000 \
+    --data-home /data/home/.local/share --state-home /data/home/.local/state
+}
+
+configure_desktop() {
+  echo "output HEADLESS-1 mode ${RESOLUTION}@${FPS}Hz" > /etc/sway/output.conf
+  install -m 600 -o droid /dev/null /etc/novnc.env
+  echo "WEB_PASSWORD='$WEB_PASSWORD'" > /etc/novnc.env
+}
+
+check_settings
+check_host
+prepare_droidloom
+configure_desktop
+log "Starting Android. Open the web viewer on port 6080 and sign in as droid."
+unset WEB_PASSWORD
+exec /sbin/init
