@@ -12,6 +12,7 @@ services:
       ADB_PUBLIC_KEY: ${ADB_PUBLIC_KEY:-} # content of your ~/.android/adbkey.pub
       ADB_CONTROL: ${ADB_CONTROL:-false} # screenshots and touch input for adb tools
       RESOLUTION: ${RESOLUTION:-1600x900}
+      DPI: ${DPI:-} # size of text and buttons, like 240
       FPS: ${FPS:-30}
     ports:
       - 127.0.0.1:6080:6080 # web viewer

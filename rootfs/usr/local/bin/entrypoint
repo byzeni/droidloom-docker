@@ -2,7 +2,7 @@
 # Prepare the host and the Android images, then hand over to systemd.
 set -euo pipefail
 
-: "${GAPPS:=false}" "${ADB_CONTROL:=false}" "${ADB_PUBLIC_KEY:=}" "${RESOLUTION:=1600x900}" "${FPS:=30}"
+: "${GAPPS:=false}" "${ADB_CONTROL:=false}" "${ADB_PUBLIC_KEY:=}" "${RESOLUTION:=1600x900}" "${DPI:=}" "${FPS:=30}"
 # shellcheck source=droidloom.env
 . /etc/droidloom.env
 
@@ -17,6 +17,7 @@ check_settings() {
   ! grep -qvE '^(QAAAA[A-Za-z0-9+/=]+( .*)?)?$' <<< "$ADB_PUBLIC_KEY" \
     || die "ADB_PUBLIC_KEY must be the content of an adbkey.pub file"
   [[ $RESOLUTION =~ ^[0-9]+x[0-9]+$ ]] || die "RESOLUTION must look like 1600x900"
+  [[ $DPI =~ ^[0-9]*$ ]] || die "DPI must be a number"
   [[ $FPS =~ ^[0-9]+$ ]] || die "FPS must be a number"
 }
 
@@ -151,6 +152,13 @@ configure_desktop() {
     # Screenshots and touches use the whole screen, so apps have to fill it.
     [[ $ADB_CONTROL == false ]] || echo 'for_window [app_id=".*"] fullscreen enable'
   } > /etc/sway/settings.conf
+  if [[ -n $DPI ]]; then
+    # Droidloom's own setting, which `droidloomctl dpi` writes too.
+    local config=/data/home/.config/droidloom
+    runuser -u droid -- mkdir -p "$config"
+    echo "{\"dpiPerScale\": $DPI}" > "$config/density-v1.json"
+    chown droid:droid "$config/density-v1.json"
+  fi
   install -m 600 -o droid /dev/null /etc/novnc.env
   echo "WEB_PASSWORD='$WEB_PASSWORD'" > /etc/novnc.env
 }

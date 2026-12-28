@@ -44,6 +44,7 @@ your password. **Apps** in the bottom left lists the installed apps.
 | `ADB_PUBLIC_KEY` | | Your adb key, see [ADB](#adb) |
 | `ADB_CONTROL` | `false` | Let adb tools see and touch apps, see [ADB](#adb) |
 | `RESOLUTION` | `1600x900` | Size of the desktop |
+| `DPI` | | Android's screen density. A higher one makes everything larger; some apps choose their layout by it |
 | `FPS` | `30` | Refresh rate of the desktop. Apps draw no faster, so a lower one saves CPU |
 
 **Choose `GAPPS` before the first start.** Android keeps the choice it was set up
